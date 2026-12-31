@@ -1,0 +1,588 @@
+import { AboutSlint, ScrollView, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Ink, Look, Ribbon } from "ink.slint";
+import { Stamp, Link, Tab, DriveItem, DriveRow, Appear } from "controls.slint";
+import { Moment, Words, Phase, TapeScene, SentenceScene, WordsScene, StampScene } from "scenes.slint";
+
+export { Theme, Ink, DriveRow }
+export enum Page { select, drives, confirm, flashing, done, failed, about, make, making, made, locked, notes, help }
+export enum Mode { image, clone, backup, restore }
+// What the open list is for. It shows drives, except for the last two: places to save in
+// and backups that were found.
+export enum Listing { image, from, to, maker, restore, save, backups }
+export enum Style { tape, sentence, words, stamp }
+
+component Heading inherits Text {
+    x: 28px;
+    font-size: 20px;
+    font-weight: 700;
+    color: Theme.text;
+}
+
+component Note inherits Text {
+    x: 28px;
+    width: 464px;
+    font-size: 13px;
+    color: Theme.quiet;
+    wrap: word-wrap;
+}
+
+export component MainWindow inherits Window {
+    title: "Ferro";
+    icon: @image-url("../../../brand/icon-256.png");
+    // The Ferro USB has the whole screen. Everywhere else the size is fixed.
+    min-width: 520px;
+    min-height: 264px;
+    preferred-width: 520px;
+    preferred-height: 264px;
+    max-width: root.rescue ? 100000px : 520px;
+    max-height: root.rescue ? 100000px : 264px;
+    background: root.rescue ? black : Theme.ground;
+    default-font-family: "Cascadia Mono";
+
+    in-out property <Page> page: Page.select;
+    in-out property <Style> style: Style.tape;
+    in property <string> version;
+    in-out property <Mode> mode: Mode.image;
+    // Ferro has started the PC from its own USB.
+    in property <bool> rescue;
+    in-out property <Listing> listing;
+    // Still looking for backups.
+    in property <bool> searching;
+    // What is on the drive that will be erased.
+    in property <string> target-holds;
+    in property <bool> dropping;
+    in property <string> image-name;
+    // The same name, cut in the middle to fit.
+    in property <string> image-short;
+    in property <string> image-detail;
+    in property <string> image-warning;
+    in property <string> image-error;
+    // What the open list shows.
+    in property <[DriveRow]> drives;
+    // There is a drive that can be written to.
+    in property <bool> can-pick;
+    in property <bool> scanned;
+    // Empty when no drive is chosen.
+    in property <string> drive-name;
+    in property <string> drive-badge;
+    in property <string> drive-size;
+    in property <string> drive-note;
+    in property <bool> ready;
+    in property <string> stage;
+    in property <string> stage-note;
+    in property <string> percent;
+    // Empty until the speed is known.
+    in property <string> pace;
+    in property <float> written;
+    in property <float> checked;
+    in property <bool> verifying;
+    in property <bool> close-blocked;
+    in property <bool> cancelling;
+    in property <string> result-title;
+    // What to do now, in a few words.
+    in property <string> result-text;
+    in property <string> result-note;
+    // Things to know about a finished copy.
+    in property <[string]> notes;
+    // The USB that becomes a Ferro USB.
+    in property <string> maker-name;
+    in property <string> maker-note;
+    in property <string> maker-error;
+    in property <bool> maker-ready;
+    in property <string> made-note;
+    in property <string> locked-name;
+    in property <string> unlock-error;
+    in property <bool> unlocking;
+    // The Windows that is copied starts the old way, and could also start the new one.
+    in property <bool> can-convert;
+    in-out property <bool> new-way;
+    // A laptop without its charger.
+    in property <bool> on-battery;
+    // A drive controller of this PC has no driver.
+    in property <bool> drives-hidden;
+    in property <bool> loading;
+    in property <string> driver-note;
+
+    callback choose-image;
+    callback choose-backup;
+    callback choose-place;
+    callback mode-picked;
+    callback list-opened;
+    callback select-drive(int);
+    callback flash;
+    callback make-usb;
+    callback unlock(string);
+    pure callback is-key(string) -> bool;
+    callback turn-off;
+    callback restart;
+    callback load-drivers;
+    callback open-log;
+    callback cancel;
+    callback skip-verify;
+    callback style-picked(Style);
+
+    property <bool> has-image: root.image-name != "";
+    property <bool> has-drive: root.drive-name != "";
+    property <string> drive-label: root.drive-name + (root.drive-badge != "" ? " " + root.drive-badge : "");
+    property <bool> choosing: root.page == Page.select;
+    property <bool> working: root.page == Page.flashing;
+    property <bool> over: root.page == Page.done || root.page == Page.failed;
+    property <bool> on-scene: root.choosing || root.working || root.over;
+    property <bool> showing-styles;
+
+    property <bool> cloning: root.mode == Mode.clone;
+    property <bool> saving: root.mode == Mode.backup;
+    property <Words> image-words: {
+        verb: "write",
+        first: "pick image", first-noun: "pick image", first-short: "image", first-detail: "ISO or IMG",
+        first-icon: @image-url("icon-image.svg"),
+        second: "select USB", second-noun: "select USB", second-short: "USB", second-detail: "pick from the list",
+        second-icon: @image-url("icon-usb.svg"),
+        second-missing: "plug in a USB", second-other: "other USB",
+        target: "USB", erases: true,
+    };
+    property <Words> clone-words: {
+        verb: "copy",
+        first: "copy from", first-noun: "old drive", first-short: "from", first-detail: "the old drive", first-small: "the old drive",
+        first-icon: @image-url("icon-drive.svg"),
+        second: "copy to", second-noun: "new drive", second-short: "to", second-detail: "the new drive", second-small: "the new drive",
+        second-icon: @image-url("icon-drive.svg"),
+        second-missing: "plug in a drive", second-other: "other drive",
+        target: "new drive", erases: true,
+        offer: root.rescue ? "" : "make a Ferro USB", swaps: true,
+    };
+    property <Words> backup-words: {
+        verb: "back up",
+        first: "back up", first-noun: "drive", first-short: "drive", first-detail: "a whole drive", first-small: "a whole drive",
+        first-icon: @image-url("icon-drive.svg"),
+        second: "save to", second-noun: "file", second-short: "file", second-detail: "on another drive", second-small: "a file on another drive",
+        second-icon: @image-url("icon-image.svg"),
+        second-missing: "save to", second-other: "other place",
+        target: "file", erases: false,
+        offer: "restore a backup",
+    };
+    property <Words> restore-words: {
+        verb: "restore",
+        first: "pick backup", first-noun: "backup", first-short: "backup", first-detail: "a file from Ferro", first-small: "a file from Ferro",
+        first-icon: @image-url("icon-image.svg"),
+        second: "restore to", second-noun: "drive", second-short: "drive", second-detail: "the drive to fill", second-small: "the drive to fill",
+        second-icon: @image-url("icon-drive.svg"),
+        second-missing: "plug in a drive", second-other: "other drive",
+        target: "drive", erases: true,
+        offer: "back up a drive", swaps: true,
+    };
+    property <Words> words: root.cloning ? root.clone-words : root.saving ? root.backup-words : root.mode == Mode.restore ? root.restore-words : root.image-words;
+    property <bool> uses-nouns: root.style == Style.sentence || root.style == Style.words;
+    property <Moment> now: {
+        words: root.words,
+        rescue: root.rescue,
+        phase: root.working ? Phase.working : root.page == Page.done ? Phase.done : root.page == Page.failed ? Phase.failed : Phase.choosing,
+        step: root.working || root.over ? 2 : !root.has-image ? 0 : !root.ready ? 1 : 2,
+        has-image: root.has-image,
+        image: root.dropping && root.choosing ? "drop it here" : root.has-image ? root.image-short : root.uses-nouns ? root.words.first-noun : root.words.first,
+        image-detail: root.has-image ? root.image-detail : root.words.first-detail,
+        has-usb: root.has-drive,
+        can-usb: root.can-pick,
+        usb: root.has-drive ? root.drive-label : !root.choosing ? root.words.target : root.has-image && root.scanned && !root.can-pick ? root.words.second-missing : root.uses-nouns ? root.words.second-noun : root.words.second,
+        usb-short: (root.drive-badge != "" && !root.saving ? root.drive-badge + " " : "") + root.drive-name,
+        usb-detail: root.has-drive ? root.drive-size : !root.choosing ? "unplugged" : root.has-image && root.can-pick ? root.words.second-detail : "",
+        ready: root.choosing && root.ready,
+        last: root.working ? root.stage : root.over ? root.result-title : "finish",
+        last-detail: root.working ? (root.pace != "" ? root.pace : root.stage-note)
+            : root.over ? root.result-text
+            : root.ready ? (root.words.erases ? "erases the " + root.words.target : "nothing is erased") : "",
+        percent: root.working ? root.percent : "",
+        written: root.working ? root.written : 0,
+        checked: root.working ? root.checked : 0,
+        hint: root.working ? (root.close-blocked ? "still working. cancel first." : "")
+            : root.over ? root.result-note
+            : root.image-error != "" ? root.image-error
+            : root.has-drive && root.drive-note != "" ? root.drive-note
+            : root.image-warning,
+        skippable: root.working && root.verifying && !root.cancelling,
+        stopping: root.cancelling,
+    };
+    function last-step() {
+        if (root.over) {
+            root.page = Page.select;
+        } else if (root.words.erases) {
+            root.page = Page.confirm;
+        } else {
+            root.flash();
+        }
+    }
+    function set-mode(mode: Mode) {
+        root.mode = mode;
+        root.mode-picked();
+    }
+    // The link at the start of a theme.
+    function take-offer() {
+        if (root.cloning) {
+            root.page = Page.make;
+        } else {
+            root.set-mode(root.saving ? Mode.restore : Mode.backup);
+        }
+    }
+    function open-list(listing: Listing) {
+        root.listing = listing;
+        root.list-opened();
+        root.page = Page.drives;
+    }
+    // The Ferro USB has no Windows to ask for a file, so there Ferro shows its own list.
+    function first-step() {
+        if (root.mode == Mode.image) {
+            root.choose-image();
+        } else if (root.mode != Mode.restore) {
+            root.open-list(Listing.from);
+        } else if (root.rescue) {
+            root.open-list(Listing.backups);
+        } else {
+            root.choose-backup();
+        }
+    }
+    function second-step() {
+        if (!root.saving) {
+            root.open-list(root.cloning ? Listing.to : root.mode == Mode.restore ? Listing.restore : Listing.image);
+        } else if (root.rescue) {
+            root.open-list(Listing.save);
+        } else {
+            root.choose-place();
+        }
+    }
+    function close-list() { root.page = root.listing == Listing.maker ? Page.make : Page.select; }
+    // The window has its own place on the full screen of the Ferro USB.
+    property <length> left: root.rescue ? (root.width - 520px) / 2 : 0px;
+    property <length> top: root.rescue ? max(20px, (root.height - 264px) * 0.56) : 0px;
+    // There is also room for a longer list.
+    property <length> panel: root.rescue && root.page == Page.drives ? min(444px, max(264px, root.height - root.top - 60px)) : 264px;
+
+    // Slint's own parts and the title bar follow this.
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    if root.rescue: Rectangle {
+        Image {
+            y: max(12px, (root.top - self.height) / 2);
+            height: min(150px, root.top - 24px);
+            width: self.height * 1046 / 344;
+            visible: root.top > 90px;
+            source: @image-url("../../../brand/logo.svg");
+            accessible-role: image;
+            accessible-label: "Ferro";
+        }
+        Rectangle { x: root.left - 1px; y: root.top - 1px; width: 522px; height: root.panel + 2px; border-width: 1px; border-color: Theme.stripe; background: Theme.ground; }
+        Text { x: 28px; y: root.height - 40px; height: 26px; text: "Ferro USB " + root.version; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+        if !root.working: HorizontalLayout {
+            x: root.width - self.preferred-width - 28px;
+            y: root.height - 40px;
+            width: self.preferred-width;
+            height: 26px;
+            spacing: 24px;
+            Link { text: "restart"; clicked => { root.restart(); } }
+            Link { text: "turn off"; clicked => { root.turn-off(); } }
+        }
+    }
+    Rectangle {
+        x: root.left;
+        y: root.top;
+        width: 520px;
+        height: root.panel;
+
+        if root.rescue && root.page != Page.locked && root.page != Page.about && !root.choosing && !(root.on-scene && root.showing-styles): Text { x: 28px; y: 8px; height: 26px; text: root.cloning ? "clone a drive" : root.saving ? "back up a drive" : "restore a drive"; font-size: 16px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+        if !(root.on-scene && root.showing-styles) && root.page != Page.about && !root.rescue: Image {
+            x: 28px;
+            y: 11px;
+            height: 21px;
+            width: 21px * 1046 / 344;
+            source: @image-url("../../../brand/logo-small.svg");
+            accessible-role: image;
+            accessible-label: "Ferro";
+        }
+        if root.on-scene && root.showing-styles: Appear {
+            x: 28px;
+            y: 8px;
+            width: 464px;
+            height: 26px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 18px;
+                for option[index] in [
+                    { name: "tape", style: Style.tape },
+                    { name: "sentence", style: Style.sentence },
+                    { name: "full sentence", style: Style.words },
+                    { name: "big stamp", style: Style.stamp },
+                ]: Tab {
+                    text: option.name;
+                    seed: index;
+                    chosen: root.style == option.style;
+                    clicked => {
+                        root.style = option.style;
+                        root.style-picked(option.style);
+                    }
+                }
+            }
+        }
+        if root.choosing && !root.showing-styles: HorizontalLayout {
+            x: root.rescue ? 28px : 122px;
+            y: 8px;
+            height: 26px;
+            spacing: 16px;
+            if !root.rescue: Tab { text: "image"; seed: 1; chosen: root.mode == Mode.image; clicked => { root.set-mode(Mode.image); } }
+            Tab { text: "clone"; seed: 2; chosen: root.cloning; clicked => { root.set-mode(Mode.clone); } }
+            Tab { text: "backup"; seed: 3; chosen: root.saving || root.mode == Mode.restore; clicked => { root.set-mode(Mode.backup); } }
+        }
+        HorizontalLayout {
+            x: 28px;
+            y: 8px;
+            width: 464px;
+            height: 26px;
+            alignment: end;
+            spacing: 20px;
+            if root.on-scene && !(root.showing-styles && root.page == Page.failed): Link {
+                text: root.showing-styles ? "ok" : "theme";
+                ink: root.showing-styles ? Theme.red-words : Theme.quiet;
+                weight: root.showing-styles ? 600 : 400;
+                clicked => { root.showing-styles = !root.showing-styles; }
+            }
+            if root.choosing && !root.showing-styles: Link { text: "about"; ink: Theme.quiet; weight: 400; clicked => { root.page = Page.about; } }
+            if root.page == Page.help: Link { text: "back"; clicked => { root.page = Page.drives; } }
+            if root.page == Page.failed || root.page == Page.drives || root.page == Page.about || root.page == Page.made || (root.words.swaps && root.page == Page.done && !root.rescue): Link { text: "back"; clicked => { if (root.page == Page.drives) { root.close-list(); } else { root.page = Page.select; } } }
+        }
+
+        if root.on-scene && root.style == Style.tape: TapeScene {
+            y: 40px; width: 520px; height: 224px; now: root.now;
+            pick-image => { root.first-step(); } pick-usb => { root.second-step(); } finish => { root.last-step(); } cancel => { root.cancel(); } skip => { root.skip-verify(); }
+            offer => { root.take-offer(); } turn-off => { root.turn-off(); }
+        }
+        if root.on-scene && root.style == Style.sentence: SentenceScene {
+            y: 40px; width: 520px; height: 224px; now: root.now;
+            pick-image => { root.first-step(); } pick-usb => { root.second-step(); } finish => { root.last-step(); } cancel => { root.cancel(); } skip => { root.skip-verify(); }
+            offer => { root.take-offer(); } turn-off => { root.turn-off(); }
+        }
+        if root.on-scene && root.style == Style.words: WordsScene {
+            y: 40px; width: 520px; height: 224px; now: root.now;
+            pick-image => { root.first-step(); } pick-usb => { root.second-step(); } finish => { root.last-step(); } cancel => { root.cancel(); } skip => { root.skip-verify(); }
+            offer => { root.take-offer(); } turn-off => { root.turn-off(); }
+        }
+        if root.on-scene && root.style == Style.stamp: StampScene {
+            y: 40px; width: 520px; height: 224px; now: root.now;
+            pick-image => { root.first-step(); } pick-usb => { root.second-step(); } finish => { root.last-step(); } cancel => { root.cancel(); } skip => { root.skip-verify(); }
+            offer => { root.take-offer(); } turn-off => { root.turn-off(); }
+        }
+
+        if root.page == Page.confirm: question := Appear {
+            // Waits a moment, so a double click on Finish cannot start erasing.
+            property <bool> awake;
+            Timer {
+                interval: 700ms;
+                running: !question.awake;
+                triggered => { question.awake = true; }
+            }
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 10px; text: root.cloning ? "erase the new drive?" : root.mode == Mode.restore ? "erase this drive?" : "erase this USB?"; }
+            Note { y: 50px; height: 30px; text: "everything on"; vertical-alignment: center; }
+            Stamp { x: 142px; y: 50px; size: 15px; limit: 350px; seed: 9; enabled: false; icon: root.words.second-icon; text: root.drive-label; }
+            Note { y: 90px; text: "will be deleted for good. " + root.target-holds; }
+            if root.cloning: Note { y: 114px; text: root.image-short + " is only read." + (root.can-convert ? "" : " your files on it stay as they are."); }
+            if root.mode == Mode.restore: Note { y: 114px; text: "then the backup is written to it." + (root.can-convert ? "" : " the backup itself stays as it is."); }
+            if root.mode == Mode.image: Note { y: 114px; color: Theme.red-words; font-size: 12.5px; text: root.drive-note + (root.drive-note != "" && root.image-warning != "" ? "\n" : "") + root.image-warning; }
+            // A PC only starts from a drive that is made for its kind.
+            if root.can-convert && root.mode != Mode.image: HorizontalLayout {
+                x: 28px;
+                y: 138px;
+                height: 24px;
+                spacing: 14px;
+                alignment: start;
+                Text { text: "for"; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+                Tab { text: "old PCs (BIOS)"; seed: 4; chosen: !root.new-way; clicked => { root.new-way = false; } }
+                Tab { text: "new PCs (UEFI)"; seed: 5; chosen: root.new-way; clicked => { root.new-way = true; } }
+            }
+            if root.on-battery: Note { y: root.can-convert && root.mode != Mode.image ? 208px : 151px; font-size: 11.5px; color: Theme.red-words; text: "this laptop runs on its battery. plug in the charger first."; }
+            go := Stamp {
+                x: 28px;
+                y: 172px;
+                seed: 10;
+                pictured: false;
+                text: "erase and " + root.words.verb;
+                enabled: root.ready && question.awake;
+                look: self.enabled ? Look.on : Look.off;
+                clicked => { root.flash(); }
+            }
+            Link { x: go.x + go.width + 36px; y: 175px; text: "go back"; clicked => { root.page = Page.select; } }
+        }
+
+        if root.page == Page.drives: Appear {
+            y: 40px;
+            width: 520px;
+            height: root.panel - 40px;
+            if root.rescue: Link { x: 492px - self.width; y: 7px; text: "a drive is missing?"; ink: root.drives-hidden ? Theme.red-words : Theme.quiet; weight: root.drives-hidden ? 600 : 400; clicked => { root.page = Page.help; } }
+            Heading { y: 6px; text: root.listing == Listing.from ? (root.saving ? "back up which drive?" : "copy from which drive?")
+                : root.listing == Listing.to ? "copy to which drive?"
+                : root.listing == Listing.restore ? "restore to which drive?"
+                : root.listing == Listing.save ? "save on which drive?"
+                : root.listing == Listing.backups ? "which backup?" : "which USB?"; }
+            if root.drives.length == 0: Note { y: 52px; text: root.listing == Listing.image || root.listing == Listing.maker ? "Plug in a USB drive or SD card. The disks inside your PC are never shown."
+                : root.listing == Listing.save ? "There is no place to save it. Plug in another drive."
+                : root.listing != Listing.backups ? "No drives were found. Check that they are connected."
+                : root.searching ? "Looking for backups on all drives." : "No backup was found. Plug in the drive it is on, go back and open this list again."; }
+            if root.drives.length > 0: ScrollView {
+                x: 22px;
+                y: 42px;
+                width: 484px;
+                height: root.panel - 90px;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 6px;
+                    // Room for the scroll bar.
+                    padding-right: 14px;
+                    spacing: 8px;
+                    for item[index] in root.drives: DriveItem {
+                        info: item;
+                        seed: index + 11;
+                        enabled: !item.blocked || root.listing == Listing.image;
+                        // This also closes the list.
+                        clicked => { root.select-drive(index); }
+                    }
+                }
+            }
+        }
+
+        if root.page == Page.help: Appear {
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 6px; text: "a drive is missing?"; }
+            Note { y: 38px; color: root.drives-hidden ? Theme.red-words : Theme.quiet; text: root.drives-hidden ? "this PC hides drives behind a controller that needs a driver from the maker of the PC." : "every drive controller of this PC works. check the cable, or try another port."; }
+            for line[index] in [
+                "on another PC, get the storage driver for this one",
+                "copy its folder to Ferro\\Drivers on this USB",
+                "plug the USB in here again and load the drivers",
+            ]: Rectangle {
+                x: 28px;
+                y: 80px + index * 27px;
+                width: 464px;
+                height: 26px;
+                Text { x: 0; height: 100%; text: index + 1; font-size: 16px; font-weight: 700; color: Theme.red-words; vertical-alignment: center; }
+                Text { x: 24px; height: 100%; text: line; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+            }
+            load := Stamp { x: 28px; y: 172px; seed: 10; pictured: false; text: root.loading ? "loading" : "load drivers"; enabled: !root.loading; look: self.enabled ? Look.on : Look.off; clicked => { root.load-drivers(); } }
+            Note { x: load.x + load.width + 20px; y: 172px; width: 492px - self.x; height: 32px; font-size: 12px; text: root.driver-note; vertical-alignment: center; }
+        }
+
+        if root.page == Page.make: maker := Appear {
+            // As above.
+            property <bool> awake;
+            Timer {
+                interval: 700ms;
+                running: !maker.awake;
+                triggered => { maker.awake = true; }
+            }
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 10px; text: "make a Ferro USB"; }
+            Note { y: 44px; color: root.maker-error != "" ? Theme.red-words : Theme.quiet; text: root.maker-error != "" ? root.maker-error : "it starts your PC straight into Ferro. use it when Windows does not start, or when your drive is failing."; }
+            Note { y: 94px; height: 30px; text: "everything on"; vertical-alignment: center; }
+            if root.maker-name != "": Stamp { x: 142px; y: 94px; size: 15px; limit: 350px; seed: 9; icon: @image-url("icon-usb.svg"); text: root.maker-name; clicked => { root.open-list(Listing.maker); } }
+            if root.maker-name == "": Stamp { x: 142px; y: 94px; size: 15px; limit: 350px; seed: 9; look: Look.off; bright: true; icon: @image-url("icon-usb.svg"); text: "select USB"; clicked => { root.open-list(Listing.maker); } }
+            Note { y: 130px; text: "will be deleted for good."; }
+            Note { y: 149px; font-size: 12px; color: Theme.red-words; text: root.maker-note; }
+            Stamp { x: 28px; y: 172px; seed: 10; pictured: false; text: "erase and make"; enabled: root.maker-ready && maker.awake; look: self.enabled ? Look.on : Look.off; clicked => { root.make-usb(); } }
+            Link { x: 218px; y: 175px; text: "go back"; clicked => { root.page = Page.select; } }
+        }
+        if root.page == Page.making: Appear {
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 10px; text: "making your Ferro USB"; }
+            Note { y: 44px; text: "Ferro takes the recovery system from your own Windows. nothing is downloaded."; }
+            Ribbon { x: 28px; y: 106px; width: 464px; height: 30px; look: Look.filling; banded: true; seed: 7; waiting: root.percent == ""; written: root.written; }
+            Text { x: 28px; y: 152px; height: 26px; text: root.stage + (root.percent != "" ? " " + root.percent : ""); font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            if root.close-blocked: Note { y: 84px; color: Theme.red-words; text: "still working. cancel first."; }
+            Link { x: 492px - self.width; y: 152px; text: root.cancelling ? "stopping" : "cancel"; enabled: !root.cancelling; clicked => { root.cancel(); } }
+        }
+        if root.page == Page.made: Appear {
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 10px; text: "your Ferro USB is ready"; }
+            for line[index] in [
+                "plug it into the PC and turn the PC on",
+                "press F12, F11 or Esc until a list opens",
+                "pick the USB. Ferro starts by itself",
+            ]: Rectangle {
+                x: 28px;
+                y: 54px + index * 30px;
+                width: 464px;
+                height: 26px;
+                Text { x: 0; height: 100%; text: index + 1; font-size: 16px; font-weight: 700; color: Theme.red-words; vertical-alignment: center; }
+                Text { x: 24px; height: 100%; text: line; font-size: 13px; color: Theme.text; vertical-alignment: center; }
+            }
+            Note { y: 176px; width: 300px; font-size: 12px; text: root.made-note; }
+            Stamp { x: 484px - self.width; y: 158px; size: 26px; seed: 8; tilt: -6deg; pictured: false; text: "done"; clicked => { root.page = Page.select; } }
+        }
+        if root.page == Page.notes: Appear {
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: 6px; text: (root.cloning ? "copied" : root.saving ? "saved" : "restored") + ", but read this"; }
+            for line[index] in root.notes: Note { y: 42px + index * 32px; height: 30px; font-size: 12.5px; color: Theme.text; text: line; vertical-alignment: center; }
+            Stamp { x: 28px; y: 178px; seed: 10; pictured: false; text: "ok"; clicked => { root.page = Page.done; } }
+        }
+        if root.page == Page.locked: lock := Appear {
+            property <bool> ready: !root.unlocking && root.is-key(key.text);
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Heading { y: -10px; text: "this drive is locked"; }
+            name := Stamp { x: 28px; y: 34px; size: 15px; limit: 260px; seed: 9; enabled: false; icon: @image-url("icon-drive.svg"); text: root.locked-name; }
+            Note { x: name.x + name.width + 12px; y: 34px; width: 200px; height: 30px; text: "is locked with BitLocker."; vertical-alignment: center; }
+            Note { y: 80px; text: "type its recovery key. you find it at aka.ms/myrecoverykey"; }
+            Rectangle {
+                x: 28px;
+                y: 108px;
+                width: 464px;
+                height: 36px;
+                border-width: 1px;
+                border-color: Theme.quiet;
+                clip: true;
+                key := TextInput {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: 100%;
+                    font-size: 13.5px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    selection-background-color: Theme.red-dark;
+                    selection-foreground-color: Theme.text;
+                    text-cursor-width: 2px;
+                    vertical-alignment: center;
+                    single-line: true;
+                    enabled: !root.unlocking;
+                    accessible-label: "recovery key";
+                    init => { self.focus(); }
+                    accepted => { if (lock.ready) { root.unlock(self.text); } }
+                }
+            }
+            if root.unlock-error != "": Note { y: 150px; font-size: 12px; color: Theme.red-words; text: root.unlock-error; }
+            Stamp { x: 28px; y: 176px; seed: 10; pictured: false; enabled: lock.ready; look: self.enabled ? Look.on : Look.off; text: root.unlocking ? "wait" : "unlock"; clicked => { root.unlock(key.text); } }
+            Link { x: 142px; y: 179px; text: "go back"; clicked => { root.page = Page.select; } }
+        }
+
+        if root.page == Page.about: Appear {
+            y: 40px;
+            width: 520px;
+            height: 224px;
+            Image { x: 24px; y: -22px; height: 108px; width: 108px * 1046 / 344; source: @image-url("../../../brand/logo.svg"); accessible-role: image; accessible-label: "Ferro"; }
+            Text { x: 28px; y: 108px; height: 40px; text: "by"; font-size: 22px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+            Stamp { x: 70px; y: 108px; size: 20px; seed: 12; tilt: -2deg; enabled: false; pictured: false; text: "Murtadha H."; }
+            Note { y: 170px; color: Theme.text; text: "© 2026 Murtadha H."; }
+            Note { y: 190px; text: "Ferro " + root.version; }
+            if !root.rescue: Link { x: 142px; y: 184px; text: "log"; clicked => { root.open-log(); } }
+            // Slint's free licence asks for this.
+            AboutSlint { x: 364px; y: 98px; width: 140px; height: 110px; }
+        }
+    }
+}

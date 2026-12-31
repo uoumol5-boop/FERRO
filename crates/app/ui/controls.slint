@@ -1,0 +1,258 @@
+import { Theme } from "theme.slint";
+import { Torn, Stripes, Ribbon, Look } from "ink.slint";
+
+export component Press inherits Rectangle {
+    in property <bool> enabled: true;
+    // For growing or shrinking into place.
+    in property <float> zoom: 1;
+    in property <angle> turned;
+    out property <bool> hover: touch.has-hover && root.enabled;
+    out property <bool> focused: focus.has-focus;
+    callback clicked;
+    property <float> squeeze: touch.pressed && root.enabled ? 0.97 : 1;
+    animate squeeze { duration: Theme.quick; easing: ease-out; }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    // Slint only scales and turns elements that are inside something.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        transform-scale-x: root.squeeze * root.zoom;
+        transform-scale-y: root.squeeze * root.zoom;
+        transform-rotation: root.turned;
+        @children
+    }
+}
+
+component StampFace inherits HorizontalLayout {
+    in property <image> icon;
+    in property <bool> pictured;
+    in property <string> text;
+    in property <string> small;
+    in property <length> size;
+    in property <color> ink;
+
+    alignment: center;
+    spacing: root.size * 0.5;
+    if root.pictured: VerticalLayout {
+        alignment: center;
+        Image { width: root.size * 1.25; height: self.width; source: root.icon; colorize: root.ink; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Text { text: root.text.to-uppercase(); font-size: root.size; font-weight: 700; color: root.ink; overflow: elide; horizontal-alignment: root.pictured ? left : center; }
+        if root.small != "": Text { text: root.small; font-size: 13px; font-weight: 600; color: root.ink; horizontal-alignment: root.pictured ? left : center; }
+    }
+}
+
+// A word stamped in red ink. The stamp is the button.
+export component Stamp inherits Press {
+    in property <Look> look: Look.on;
+    in property <string> text;
+    in property <string> small;
+    in property <image> icon;
+    in property <bool> pictured: true;
+    in property <length> size: 16px;
+    in property <length> limit: 1000px;
+    in property <int> seed;
+    in property <float> rough: 1;
+    in property <bool> waiting;
+    in property <float> written;
+    in property <float> checked;
+    // Comes down hard and stays tilted.
+    in property <angle> tilt: 0deg;
+    // Bright words even when the stamp has no ink.
+    in property <bool> bright;
+
+    property <float> written-now: root.written;
+    property <float> checked-now: root.checked;
+    animate written-now, checked-now { duration: Theme.slow; }
+    property <length> split: root.look == Look.filling ? root.width * root.written-now : 0px;
+    property <bool> slams: root.tilt != 0deg;
+    property <float> shown: 0;
+    animate shown { duration: Theme.motion ? (root.slams ? 340ms : 220ms) : 0ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
+    init => { root.shown = 1; }
+
+    accessible-role: button;
+    accessible-label: root.text + ". " + root.small;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    zoom: 1 + (root.slams ? 0.9 : 0.18) * (1 - root.shown);
+    turned: Theme.tilts ? root.tilt * root.shown : 0deg;
+    opacity: root.shown;
+    width: min(root.limit, light.preferred-width + root.size * 1.4);
+    height: root.size * 2;
+
+    Ribbon {
+        width: 100%;
+        height: 100%;
+        look: root.look;
+        rough: root.rough;
+        seed: root.seed;
+        lively: root.hover;
+        waiting: root.waiting;
+        written: root.written-now;
+        checked: root.checked-now;
+    }
+    // While it fills, the words are light on stripes and dark where the ink has come.
+    Rectangle {
+        x: root.split;
+        width: root.width - root.split;
+        clip: root.look == Look.filling;
+        light := StampFace {
+            x: -root.split;
+            width: root.width;
+            height: 100%;
+            icon: root.icon;
+            pictured: root.pictured;
+            text: root.text;
+            small: root.small;
+            size: root.size;
+            ink: root.look == Look.on ? Theme.ink : root.look == Look.filling || root.bright ? Theme.text : Theme.faint;
+        }
+    }
+    if root.look == Look.filling: Rectangle {
+        x: 0;
+        width: root.split;
+        clip: true;
+        StampFace {
+            x: 0;
+            width: root.width;
+            height: 100%;
+            icon: root.icon;
+            pictured: root.pictured;
+            text: root.text;
+            small: root.small;
+            size: root.size;
+            ink: Theme.ink;
+        }
+    }
+    if root.focused: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: root.width + 10px;
+        height: root.height + 10px;
+        border-width: 2px;
+        border-color: Theme.text;
+    }
+}
+
+// A small button made of words. A line of ink appears under it.
+export component Link inherits Press {
+    in property <string> text;
+    in property <color> ink: Theme.red-words;
+    in property <int> weight: 600;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    width: label.preferred-width;
+    height: 26px;
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        font-size: 13px;
+        font-weight: root.weight;
+        color: root.hover ? Theme.text : root.ink;
+        vertical-alignment: center;
+    }
+    if root.hover || root.focused: Torn { y: 22px; height: 2.5px; rough: 0.6; }
+}
+
+// One of a few choices. A thick line of ink marks the chosen one.
+export component Tab inherits Press {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <int> seed;
+
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked(); }
+
+    width: label.preferred-width;
+    height: 26px;
+    label := Text {
+        width: 100%;
+        height: 22px;
+        text: root.text.to-uppercase();
+        font-size: 12px;
+        letter-spacing: 0.4px;
+        color: root.chosen || root.hover || root.focused ? Theme.text : Theme.quiet;
+        vertical-alignment: center;
+    }
+    if !root.chosen: Rectangle { y: 23px; height: 1px; background: root.hover || root.focused ? Theme.quiet : Theme.line; }
+    if root.chosen: Torn { y: 22px; height: 3px; rough: 0.7; seed: root.seed; }
+}
+
+export struct DriveRow {
+    badge: string,
+    name: string,
+    detail: string,
+    note: string,
+    blocked: bool,
+    selected: bool,
+}
+
+export component DriveItem inherits Press {
+    in property <DriveRow> info;
+    in property <int> seed;
+    property <color> ink: root.info.selected ? Theme.ink : root.info.blocked ? Theme.faint : Theme.text;
+
+    accessible-role: radio-button;
+    accessible-label: root.info.name + ", " + root.info.detail + ", " + root.info.note;
+    accessible-checkable: true;
+    accessible-checked: root.info.selected;
+    accessible-action-default => { root.clicked(); }
+
+    height: root.info.note != "" ? 54px : 42px;
+    if root.info.selected: Torn { width: 100%; height: 100%; seed: root.seed; alive: root.hover; ink: root.hover ? Theme.red-hover : Theme.red; }
+    if !root.info.selected && (root.hover || root.focused): Stripes { width: 100%; height: 100%; }
+    if root.info.selected && root.focused: Rectangle { border-width: 2px; border-color: Theme.text; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        Text { width: 32px; text: root.info.badge; font-size: 16px; font-weight: 700; color: root.ink; vertical-alignment: center; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text { text: root.info.name; font-size: 14px; font-weight: 600; color: root.ink; overflow: elide; }
+            if root.info.note != "": Text {
+                text: root.info.note;
+                font-size: 11.5px;
+                color: root.info.selected ? Theme.ink : root.info.blocked ? Theme.red-words : Theme.quiet;
+                overflow: elide;
+            }
+        }
+        Text { text: root.info.detail; font-size: 13px; color: root.info.selected ? Theme.ink : Theme.quiet; vertical-alignment: center; }
+    }
+}
+
+// Something that fades in when it appears.
+export component Appear inherits Rectangle {
+    property <float> shown: 0;
+    animate shown { duration: Theme.motion ? 260ms : 0ms; easing: ease-out; }
+    init => { root.shown = 1; }
+    opacity: root.shown;
+    @children
+}

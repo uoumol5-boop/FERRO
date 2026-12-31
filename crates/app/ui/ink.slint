@@ -1,0 +1,105 @@
+import { Theme } from "theme.slint";
+
+// Drawn in src/ink.rs.
+export global Ink {
+    pure callback torn(width: float, height: float, rough: float, seed: int) -> string;
+    pure callback stripes(width: float, height: float) -> string;
+}
+
+// A torn piece of colour.
+export component Torn inherits Rectangle {
+    in property <color> ink: Theme.red;
+    in property <float> rough: 1;
+    in property <int> seed;
+    // The edge shivers.
+    in property <bool> alive;
+    property <int> turn;
+
+    Timer {
+        interval: 170ms;
+        running: root.alive && Theme.motion;
+        triggered => { root.turn = mod(root.turn + 1, 3); }
+    }
+    Path {
+        x: -8px;
+        y: -8px;
+        width: root.width + 16px;
+        height: root.height + 16px;
+        viewbox-x: -8;
+        viewbox-y: -8;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        commands: Ink.torn(root.width / 1px, root.height / 1px, root.rough, root.seed * 3 + root.turn);
+        fill: root.ink;
+    }
+}
+
+export component Stripes inherits Rectangle {
+    in property <color> ink: Theme.stripe;
+    in property <bool> framed: true;
+    // The stripes move sideways, for work that cannot be counted.
+    in property <bool> drift;
+    property <length> shift: root.drift && Theme.motion ? 5.66px * (mod(animation-tick(), 600ms) / 600ms) : 0px;
+
+    clip: true;
+    border-width: root.framed ? 1px : 0px;
+    border-color: root.ink;
+    Path {
+        x: root.shift - 5.66px;
+        width: root.width + 5.66px;
+        height: root.height;
+        // Slint makes room for the thickness of the lines, so the view is that much smaller.
+        viewbox-x: 0.6;
+        viewbox-y: 0.6;
+        viewbox-width: self.width / 1px - 1.2;
+        viewbox-height: self.height / 1px - 1.2;
+        commands: Ink.stripes(self.width / 1px, self.height / 1px);
+        stroke: root.ink;
+        stroke-width: 1.2px;
+    }
+}
+
+export enum Look { off, on, filling }
+
+// What lies behind the words of a step.
+export component Ribbon inherits Rectangle {
+    in property <Look> look;
+    in property <float> rough: 1;
+    in property <int> seed;
+    in property <bool> lively;
+    in property <bool> waiting;
+    in property <bool> banded;
+    in property <float> written;
+    in property <float> checked;
+
+    if root.look != Look.on: Stripes { width: 100%; height: 100%; drift: root.waiting; }
+    if root.look == Look.filling && root.written > 0: Torn {
+        x: 0;
+        width: root.width * root.written;
+        rough: root.rough;
+        seed: root.seed;
+        alive: true;
+    }
+    if root.look == Look.filling && root.banded: Stripes {
+        x: 0;
+        width: root.width * root.written;
+        framed: false;
+        ink: Theme.red-dark;
+    }
+    if root.look == Look.filling && root.checked > 0: Torn {
+        x: 0;
+        width: root.width * root.checked;
+        ink: Theme.paper;
+        rough: root.rough;
+        seed: root.seed + 1;
+        alive: true;
+    }
+    if root.look == Look.on: Torn {
+        width: 100%;
+        height: 100%;
+        ink: root.lively ? Theme.red-hover : Theme.red;
+        rough: root.rough;
+        seed: root.seed;
+        alive: root.lively;
+    }
+}

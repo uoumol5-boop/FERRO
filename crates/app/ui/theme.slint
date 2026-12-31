@@ -1,0 +1,28 @@
+import "fonts/CascadiaMono.ttf";
+
+// The colours are also listed in brand/BRAND.md.
+export global Theme {
+    // Off when Windows is set to show no animations.
+    in property <bool> motion: true;
+    // Off where the drawing cannot turn things, which is only on the Ferro USB.
+    in property <bool> tilts: true;
+    out property <duration> slow: motion ? 450ms : 0ms;
+    out property <duration> quick: motion ? 160ms : 0ms;
+
+    out property <color> ground: #0a0a0a;
+    out property <color> text: #f4f2f0;
+    out property <color> quiet: #9a9692;
+    // Steps that cannot be used yet.
+    out property <color> faint: #7c7874;
+    out property <color> line: #4a4745;
+    out property <color> stripe: #3a3735;
+    out property <color> red: #dc1f3a;
+    out property <color> red-hover: #ec3450;
+    out property <color> red-dark: #a3142a;
+    // Red that is light enough for small words on black.
+    out property <color> red-words: #f0465e;
+    // Words on red.
+    out property <color> ink: #0a0a0a;
+    // Fills over the red while checking.
+    out property <color> paper: #f4f2f0;
+}

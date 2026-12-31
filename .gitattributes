@@ -1,0 +1,6 @@
+* text=auto
+# Goes onto the Ferro USB as it is.
+crates/cloner/src/drivers.txt -text
+*.png binary
+*.ico binary
+*.ttf binary

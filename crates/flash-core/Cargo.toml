@@ -1,0 +1,19 @@
+[package]
+name = "flash-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bzip2 = "0.6.1"
+crc32fast = "1.5.6"
+flate2 = "1.2.0"
+liblzma = "0.4.9"
+thiserror = "2.0.27"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+zstd = "0.14.6"
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -1,0 +1,14 @@
+Is a drive missing in the list of the Ferro USB?
+
+Some PCs, mostly laptops with an Intel processor, hide their drives behind a
+controller that needs a driver from the maker of the PC.
+
+1. On another PC, open the support page of your PC and look for the storage driver.
+   It is often called Intel RST, VMD or "F6 driver".
+2. If it is a zip, unzip it. If it is a program, look on the same page for one that
+   is made for the Windows setup.
+3. Copy the folder into this one. It must have files that end with .inf in it.
+4. Plug this USB into the PC and start it again, or open "a drive is missing?" in
+   Ferro and choose "load drivers".
+
+The drivers are only loaded into memory. Nothing is installed on the PC.

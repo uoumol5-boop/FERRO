@@ -1,0 +1,455 @@
+import { Theme } from "theme.slint";
+import { Torn, Ribbon, Look } from "ink.slint";
+import { Press, Stamp, Link } from "controls.slint";
+
+export enum Phase { choosing, working, done, failed }
+
+// What the steps are called. That depends on what the window does.
+export struct Words {
+    verb: string,
+    // The first step as a button, inside a sentence, and in very little room.
+    first: string,
+    first-noun: string,
+    first-short: string,
+    first-detail: string,
+    // Under a big button. Empty if it speaks for itself.
+    first-small: string,
+    first-icon: image,
+    second: string,
+    second-noun: string,
+    second-short: string,
+    second-detail: string,
+    second-small: string,
+    second-icon: image,
+    // When there is nothing to choose from.
+    second-missing: string,
+    // When the choice cannot be used.
+    second-other: string,
+    // What the last step writes to, and whether that loses what was on it.
+    target: string,
+    erases: bool,
+    // Another thing to do, offered at the start. Empty for none.
+    offer: string,
+    // It ends with a drive that goes into a PC.
+    swaps: bool,
+}
+
+// Everything a theme needs to draw the window.
+export struct Moment {
+    words: Words,
+    // Ferro has started the PC from a USB.
+    rescue: bool,
+    phase: Phase,
+    // The step to do next: 0 image, 1 USB, 2 finish.
+    step: int,
+    has-image: bool,
+    image: string,
+    image-detail: string,
+    has-usb: bool,
+    can-usb: bool,
+    usb: string,
+    // The letter first, for places where the name may not fit.
+    usb-short: string,
+    usb-detail: string,
+    ready: bool,
+    // The last step changes its words while it works.
+    last: string,
+    last-detail: string,
+    // Empty when there is nothing to count.
+    percent: string,
+    written: float,
+    checked: float,
+    // Worth reading, but not part of a step.
+    hint: string,
+    skippable: bool,
+    stopping: bool,
+}
+
+// A theme fills the window below the logo.
+component Scene inherits Rectangle {
+    in property <Moment> now;
+    callback pick-image;
+    callback pick-usb;
+    // Starts when ready, and goes back to the start when it is over.
+    callback finish;
+    callback cancel;
+    callback skip;
+    callback offer;
+    callback turn-off;
+
+    out property <string> loses: root.now.words.erases ? "erases everything on the " + root.now.words.target : "nothing is erased";
+    out property <bool> offers: root.choosing && root.now.words.offer != "" && !root.now.has-image && root.now.hint == "";
+    out property <bool> choosing: root.now.phase == Phase.choosing;
+    out property <bool> working: root.now.phase == Phase.working;
+    out property <bool> done: root.now.phase == Phase.done;
+    out property <bool> failed: root.now.phase == Phase.failed;
+    out property <bool> usb-open: root.choosing && root.now.can-usb;
+    out property <bool> last-open: root.now.ready || root.done || root.failed;
+    out property <Look> usb-look: root.now.has-usb || !root.choosing || (root.now.can-usb && root.now.has-image) ? Look.on : Look.off;
+    out property <Look> last-look: root.working ? Look.filling : root.done || root.now.ready ? Look.on : Look.off;
+    out property <string> counted: root.now.last + (root.now.percent != "" ? " " + root.now.percent : "");
+    out property <image> last-icon: root.failed ? @image-url("icon-cross.svg") : @image-url("icon-check.svg");
+}
+
+component Actions inherits HorizontalLayout {
+    in property <Moment> now;
+    callback cancel;
+    callback skip;
+    callback again;
+    callback turn-off;
+
+    spacing: 20px;
+    if root.now.skippable: Link { text: "skip checking"; clicked => { root.skip(); } }
+    if root.now.phase == Phase.working: Link { text: root.now.stopping ? "stopping" : "cancel"; enabled: !root.now.stopping; clicked => { root.cancel(); } }
+    if root.now.phase == Phase.done && !root.now.rescue: Link { text: root.now.words.swaps ? "turn off PC" : "start again"; clicked => { if (root.now.words.swaps) { root.turn-off(); } else { root.again(); } } }
+}
+
+component Hint inherits Text {
+    font-size: 12.5px;
+    color: Theme.red-words;
+    wrap: word-wrap;
+}
+
+// The bottom of the window: a hint, or a word with the buttons next to it.
+component Foot inherits Rectangle {
+    in property <Moment> now;
+    in property <string> lead;
+    callback cancel;
+    callback skip;
+    callback again;
+    callback turn-off;
+    property <bool> busy: root.now.phase == Phase.working || root.now.phase == Phase.done;
+
+    x: 28px;
+    y: 178px;
+    width: 464px;
+    height: 40px;
+    if root.busy: HorizontalLayout {
+        height: 26px;
+        y: 2px;
+        alignment: center;
+        spacing: 20px;
+        if root.lead != "": Text { text: root.lead; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+        Actions { now: root.now; cancel => { root.cancel(); } skip => { root.skip(); } again => { root.again(); } turn-off => { root.turn-off(); } }
+    }
+    if !root.busy && root.now.hint != "": Hint { width: 100%; y: 0; text: root.now.hint; font-size: root.now.hint.character-count > 118 ? 11.5px : 12.5px; horizontal-alignment: center; }
+    if !root.busy && root.now.hint == "": Text { y: 6px; width: 100%; text: root.lead; font-size: 13px; color: Theme.quiet; horizontal-alignment: center; }
+}
+
+component RowFace inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> large;
+    in property <color> ink;
+    in property <color> icon-ink: root.ink;
+    in property <color> soft: root.ink;
+
+    padding-left: 28px;
+    padding-right: 28px;
+    spacing: 13px;
+    Rectangle {
+        width: 26px;
+        Image { width: root.large ? 26px : 20px; height: self.width; source: root.icon; colorize: root.icon-ink; }
+    }
+    Text {
+        text: root.large ? root.name.to-uppercase() : root.name;
+        font-size: root.large ? 20px : 16px;
+        font-weight: root.large ? 700 : 600;
+        color: root.ink;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    Text { text: root.detail; font-size: 13px; font-weight: root.large ? 600 : 400; color: root.soft; vertical-alignment: center; }
+}
+
+component TapeRow inherits Press {
+    in property <int> order;
+    in property <image> icon;
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> current;
+    in property <bool> chosen;
+    in property <Look> look;
+    in property <float> written;
+    property <length> split: root.current && root.look == Look.filling ? min(root.width, 530px * root.written) : 0px;
+    property <bool> on-ink: root.current && root.look == Look.on;
+
+    accessible-role: button;
+    accessible-label: root.name + ". " + root.detail;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    y: 8px + 56px * root.order;
+    width: 520px;
+    height: 54px;
+    Rectangle {
+        x: root.split;
+        width: root.width - root.split;
+        clip: root.split > 0;
+        RowFace {
+            x: -root.split;
+            width: root.width;
+            height: 100%;
+            icon: root.icon;
+            name: root.name;
+            detail: root.chosen && root.hover && !root.current ? "change" : root.detail;
+            large: root.current;
+            ink: root.on-ink ? Theme.ink : root.current || root.chosen ? Theme.text : Theme.faint;
+            icon-ink: root.on-ink ? Theme.ink : root.current ? Theme.text : root.chosen ? Theme.red-words : Theme.faint;
+            soft: root.on-ink ? Theme.ink : root.current ? Theme.text : root.chosen && root.hover ? Theme.red-words : root.chosen ? Theme.quiet : Theme.faint;
+        }
+    }
+    if root.split > 0: Rectangle {
+        x: 0;
+        width: root.split;
+        clip: true;
+        RowFace {
+            x: 0;
+            width: root.width;
+            height: 100%;
+            icon: root.icon;
+            name: root.name;
+            detail: root.detail;
+            large: true;
+            ink: Theme.ink;
+        }
+    }
+    if root.focused: Rectangle { x: 14px; y: 6px; width: root.width - 28px; height: root.height - 12px; border-width: 2px; border-color: Theme.text; }
+}
+
+// A strip of red tape slides down to the next step, and fills while it writes.
+export component TapeScene inherits Scene {
+    property <float> written: root.now.written;
+    property <float> checked: root.now.checked;
+    animate written, checked { duration: Theme.slow; }
+    property <length> place: 8px + 56px * root.now.step;
+    animate place { duration: Theme.motion ? 380ms : 0ms; easing: cubic-bezier(0.3, 1.3, 0.5, 1); }
+    property <angle> tilt: root.done && Theme.tilts ? -1.6deg : 0deg;
+    animate tilt { duration: Theme.motion ? 260ms : 0ms; easing: cubic-bezier(0.3, 1.6, 0.5, 1); }
+
+    Ribbon {
+        x: -10px;
+        y: root.place;
+        width: 540px;
+        height: 54px;
+        transform-rotation: root.tilt;
+        look: root.now.step == 2 ? root.last-look : root.now.step == 1 && !root.now.can-usb ? Look.off : Look.on;
+        rough: 1.7;
+        seed: 3;
+        lively: (first.hover && root.now.step == 0) || (second.hover && root.now.step == 1) || third.hover;
+        waiting: root.working && root.now.percent == "";
+        written: root.written > 0 ? (10 + 530 * root.written) / 540 : 0;
+        checked: root.checked > 0 ? (10 + 530 * root.checked) / 540 : 0;
+    }
+    first := TapeRow {
+        order: 0;
+        enabled: root.choosing;
+        current: root.now.step == 0;
+        chosen: root.now.has-image;
+        look: Look.on;
+        icon: root.now.words.first-icon;
+        name: root.now.image;
+        detail: root.now.image-detail;
+        clicked => { root.pick-image(); }
+    }
+    second := TapeRow {
+        order: 1;
+        enabled: root.usb-open;
+        current: root.now.step == 1;
+        chosen: root.now.has-usb || !root.choosing;
+        look: root.now.can-usb ? Look.on : Look.off;
+        icon: root.now.words.second-icon;
+        name: root.now.usb;
+        detail: root.now.usb-detail;
+        clicked => { root.pick-usb(); }
+    }
+    third := TapeRow {
+        order: 2;
+        enabled: root.last-open;
+        current: root.now.step == 2;
+        look: root.last-look;
+        written: root.written;
+        turned: root.tilt;
+        icon: root.last-icon;
+        name: root.counted;
+        detail: root.now.last-detail;
+        clicked => { root.finish(); }
+    }
+    if root.offers: Link { x: (root.width - self.width) / 2; y: 180px; text: root.now.words.offer; ink: Theme.quiet; weight: 400; clicked => { root.offer(); } }
+    Foot {
+        now: root.now;
+        lead: root.now.hint;
+        cancel => { root.cancel(); }
+        skip => { root.skip(); }
+        again => { root.finish(); }
+        turn-off => { root.turn-off(); }
+    }
+}
+
+component Word inherits Text {
+    font-weight: 600;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+// "write this to that", with a bar underneath.
+export component SentenceScene inherits Scene {
+    property <float> written: root.now.written;
+    property <float> checked: root.now.checked;
+    animate written, checked { duration: Theme.slow; }
+
+    verb := Word { x: 28px; y: 10px; width: self.preferred-width; height: 32px; font-size: 19px; text: root.now.words.verb; }
+    Word { x: 28px; y: 56px; height: 32px; font-size: 19px; text: "to"; }
+    property <length> first-x: 28px + verb.preferred-width + 14.5px;
+    if root.now.has-image: Stamp { x: root.first-x; y: 10px; seed: 1; enabled: root.choosing; icon: root.now.words.first-icon; text: root.now.image; clicked => { root.pick-image(); } }
+    if !root.now.has-image: Stamp { x: root.first-x; y: 10px; seed: 2; enabled: root.choosing; icon: root.now.words.first-icon; text: root.now.image; clicked => { root.pick-image(); } }
+    if root.now.has-usb: Stamp { x: 65px; y: 56px; seed: 4; limit: 427px; enabled: root.usb-open; icon: root.now.words.second-icon; text: root.now.usb; clicked => { root.pick-usb(); } }
+    if !root.now.has-usb: Stamp { x: 65px; y: 56px; seed: 5; look: root.usb-look; enabled: root.usb-open; icon: root.now.words.second-icon; text: root.now.usb; clicked => { root.pick-usb(); } }
+
+    if root.now.hint != "" && !root.working && !root.done: Hint { x: 28px; y: 106px; width: 464px; text: root.now.hint; }
+    if root.choosing && root.now.ready: Stamp { x: 28px; y: 174px; seed: 6; icon: root.last-icon; text: root.now.last; clicked => { root.finish(); } }
+    if (root.choosing && !root.now.ready) || root.failed: Stamp { x: 28px; y: 174px; look: Look.off; bright: root.failed; enabled: root.failed; icon: root.last-icon; text: root.now.last; clicked => { root.finish(); } }
+    if root.choosing && root.now.ready: Text { x: 172px; y: 174px; height: 32px; text: root.loses; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+
+    if root.offers: Link { x: 492px - self.width; y: 177px; text: root.now.words.offer; ink: Theme.quiet; weight: 400; clicked => { root.offer(); } }
+    if root.working: Ribbon {
+        x: 28px;
+        y: 132px;
+        width: 464px;
+        height: 18px;
+        look: Look.filling;
+        banded: true;
+        seed: 7;
+        waiting: root.now.percent == "";
+        written: root.written;
+        checked: root.checked;
+    }
+    if root.working: Text { x: 28px; y: 112px; text: root.now.hint; font-size: 12.5px; color: Theme.red-words; }
+    if root.done: Stamp { x: 484px - self.width; y: 104px; size: 26px; seed: 8; tilt: -6deg; pictured: false; text: root.now.last; clicked => { root.finish(); } }
+    if root.working || root.done: HorizontalLayout {
+        x: 28px;
+        y: 168px;
+        width: 464px;
+        height: 26px;
+        spacing: 14px;
+        if root.working: Text { text: root.counted; font-size: 13px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+        Text { text: root.now.last-detail; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+        if root.done: Text { text: root.now.hint; font-size: 13px; color: Theme.quiet; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        Actions { now: root.now; cancel => { root.cancel(); } skip => { root.skip(); } again => { root.finish(); } turn-off => { root.turn-off(); } }
+    }
+}
+
+// The whole job as one sentence. The last word fills.
+export component WordsScene inherits Scene {
+    Word { x: 28px; y: 8px; width: 122px; height: 38px; font-size: 22px; horizontal-alignment: right; text: root.now.words.verb; }
+    Word { x: 74px; y: 62px; width: 76px; height: 38px; font-size: 22px; horizontal-alignment: right; text: "to"; }
+    Word { x: 74px; y: 116px; width: 76px; height: 38px; font-size: 22px; horizontal-alignment: right; text: "and"; }
+    if root.now.has-image: Stamp { x: 166px; y: 8px; size: 18.5px; seed: 1; limit: 334px; enabled: root.choosing; icon: root.now.words.first-icon; text: root.now.image; clicked => { root.pick-image(); } }
+    if !root.now.has-image: Stamp { x: 166px; y: 8px; size: 18.5px; seed: 2; enabled: root.choosing; icon: root.now.words.first-icon; text: root.now.image; clicked => { root.pick-image(); } }
+    if root.now.has-usb: Stamp { x: 166px; y: 62px; size: 18.5px; seed: 4; limit: 334px; enabled: root.usb-open; icon: root.now.words.second-icon; text: root.now.usb; clicked => { root.pick-usb(); } }
+    if !root.now.has-usb: Stamp { x: 166px; y: 62px; size: 18.5px; seed: 5; look: root.usb-look; enabled: root.usb-open; icon: root.now.words.second-icon; text: root.now.usb; clicked => { root.pick-usb(); } }
+
+    if root.choosing && root.now.ready: Stamp { x: 166px; y: 116px; size: 18.5px; seed: 6; icon: root.last-icon; text: root.now.last; clicked => { root.finish(); } }
+    if (root.choosing && !root.now.ready) || root.failed: Stamp { x: 166px; y: 116px; size: 18.5px; look: Look.off; bright: root.failed; enabled: root.failed; icon: root.last-icon; text: root.now.last; clicked => { root.finish(); } }
+    if root.working: Stamp {
+        x: 166px;
+        y: 116px;
+        size: 18.5px;
+        seed: 7;
+        enabled: false;
+        look: Look.filling;
+        pictured: false;
+        waiting: root.now.percent == "";
+        text: root.counted;
+        written: root.now.written;
+        checked: root.now.checked;
+    }
+    if root.done: Stamp { x: 166px; y: 116px; size: 18.5px; seed: 8; tilt: -6deg; icon: root.last-icon; text: root.now.last; clicked => { root.finish(); } }
+    if root.offers: Link { x: (root.width - self.width) / 2; y: 180px; text: root.now.words.offer; ink: Theme.quiet; weight: 400; clicked => { root.offer(); } }
+    Foot {
+        now: root.now;
+        lead: root.working ? (root.now.hint != "" ? root.now.hint : root.now.last-detail)
+            : root.done ? root.now.last-detail + ", " + root.now.hint
+            : root.now.ready ? (root.now.words.erases ? "finish " : "") + root.loses : "";
+        cancel => { root.cancel(); }
+        skip => { root.skip(); }
+        again => { root.finish(); }
+        turn-off => { root.turn-off(); }
+    }
+}
+
+component Part inherits Press {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <bool> current;
+    in property <int> seed;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    y: 130px;
+    height: 28px;
+    Text {
+        y: 0;
+        width: 100%;
+        height: 20px;
+        text: root.text;
+        font-size: 12px;
+        font-weight: root.current ? 700 : 400;
+        color: root.current || root.chosen ? Theme.text : Theme.faint;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if !root.current: Rectangle { y: 24px; height: 1px; background: root.hover || root.focused ? Theme.text : Theme.line; }
+    if root.current: Torn { y: 23px; height: 3.5px; rough: 0.8; seed: root.seed; }
+}
+
+// Only one big button at a time.
+export component StampScene inherits Scene {
+    property <bool> asks-usb: root.now.step == 1;
+    property <string> words: root.working && root.now.percent != "" ? root.now.percent
+        : root.now.step == 0 ? root.now.image
+        : root.asks-usb ? (root.now.has-usb ? root.now.words.second-other : root.now.usb)
+        : root.now.last;
+
+    if root.choosing && root.now.step == 0: Stamp { x: 28px; y: 8px; width: 464px; height: 108px; size: 42px; rough: 1.4; seed: 1; icon: root.now.words.first-icon; text: root.words; small: root.now.words.first-small; clicked => { root.pick-image(); } }
+    if root.choosing && root.asks-usb: Stamp { x: 28px; y: 8px; width: 464px; height: 108px; size: root.words.character-count > 11 ? 36px : 42px; rough: 1.4; seed: 2; look: root.now.can-usb ? Look.on : Look.off; bright: true; enabled: root.usb-open; icon: root.now.words.second-icon; text: root.words; small: root.now.words.second-small; clicked => { root.pick-usb(); } }
+    if root.choosing && root.now.step == 2: Stamp { x: 28px; y: 8px; width: 464px; height: 108px; size: 42px; rough: 1.4; seed: 3; icon: root.last-icon; text: root.words; small: root.loses; clicked => { root.finish(); } }
+    if root.working: Stamp {
+        x: 28px;
+        y: 8px;
+        width: 464px;
+        height: 108px;
+        size: root.now.percent != "" ? 44px : min(42px, 400px / (root.words.character-count * 0.6));
+        rough: 1.4;
+        seed: 4;
+        enabled: false;
+        look: Look.filling;
+        pictured: false;
+        waiting: root.now.percent == "";
+        text: root.words;
+        small: root.now.percent != "" ? root.now.last : "";
+        written: root.now.written;
+        checked: root.now.checked;
+    }
+    if root.done: Stamp { x: 28px; y: 8px; width: 464px; height: 108px; size: 42px; rough: 1.4; seed: 5; tilt: -2.5deg; icon: root.last-icon; text: root.words; clicked => { root.finish(); } }
+    if root.failed: Stamp { x: 28px; y: 8px; width: 464px; height: 108px; size: min(42px, 320px / (root.words.character-count * 0.6)); look: Look.off; bright: true; icon: root.last-icon; text: root.words; clicked => { root.finish(); } }
+
+    Part { x: 28px; width: 136px; seed: 1; enabled: root.choosing; current: root.now.step == 0; chosen: root.now.has-image; text: root.now.has-image ? root.now.image : root.now.words.first-short; clicked => { root.pick-image(); } }
+    Part { x: 180px; width: 136px; seed: 2; enabled: root.usb-open; current: root.asks-usb; chosen: root.now.has-usb || !root.choosing; text: root.now.has-usb ? root.now.usb-short : root.now.words.second-short; clicked => { root.pick-usb(); } }
+    Part { x: 332px; width: 160px; seed: 3; enabled: root.last-open; current: root.now.step == 2; text: root.choosing ? "finish" : root.now.last-detail; clicked => { root.finish(); } }
+    if root.offers: Link { x: (root.width - self.width) / 2; y: 180px; text: root.now.words.offer; ink: Theme.quiet; weight: 400; clicked => { root.offer(); } }
+    Foot {
+        now: root.now;
+        lead: root.now.hint;
+        cancel => { root.cancel(); }
+        skip => { root.skip(); }
+        again => { root.finish(); }
+        turn-off => { root.turn-off(); }
+    }
+}
