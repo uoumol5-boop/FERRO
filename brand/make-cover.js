@@ -1,4 +1,4 @@
-// Makes cover.png and the badges for the top of the readme, and social.png for shared links.
+// Makes the pictures of the readme (cover, badges, cards, strip) and social.png for shared links.
 // Needs Node and Microsoft Edge: node make-cover.js
 const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
 const here = f => path.join(__dirname, f);
@@ -29,6 +29,8 @@ const badges = {
   'badges/license.png': ['scales', 'License', 'MIT'],
 };
 
+const cards = ['image', 'clone', 'backup', 'usb'];
+
 const letters = [...fs.readFileSync(here('logo-white.svg'), 'utf8').matchAll(/<path id="\w+" d="([^"]+)"/g)].map(m => m[1]);
 const font = fs.readFileSync(here('../crates/app/ui/fonts/CascadiaMono.ttf')).toString('base64');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ferro-'));
@@ -36,6 +38,7 @@ const edge = ['C:/Program Files (x86)', 'C:/Program Files'].map(p => p + '/Micro
 const page = path.join(temp, 'cover.html');
 fs.writeFileSync(page, `<meta charset="utf-8"><body><script>${fs.readFileSync(here('cover.js'), 'utf8')}
 ${fs.readFileSync(here('badges.js'), 'utf8')}
+${fs.readFileSync(here('cards.js'), 'utf8')}
 (async () => {
   try {
     document.fonts.add(await new FontFace('Mono', 'url(data:font/ttf;base64,${font})', { weight: '200 700' }).load());
@@ -44,6 +47,9 @@ ${fs.readFileSync(here('badges.js'), 'utf8')}
       done.push(name + '=' + cover(${JSON.stringify(letters)}, picture).toDataURL().split(',')[1]);
     for (const [name, words] of Object.entries(${JSON.stringify(badges)}))
       done.push(name + '=' + badge(...words).toDataURL().split(',')[1]);
+    for (const name of ${JSON.stringify(cards)})
+      done.push('cards/' + name + '.png=' + card(${JSON.stringify(letters)}, name).toDataURL().split(',')[1]);
+    done.push('strip.png=' + strip().toDataURL().split(',')[1]);
     document.body.innerHTML = '<pre>' + done.map(d => '[' + d + ']').join('') + '</pre>';
   } catch (error) { document.body.textContent = 'failed: ' + error.stack; }
 })();

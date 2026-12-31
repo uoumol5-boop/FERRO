@@ -24,11 +24,14 @@ Murtadha's "Ferro" wordmark, printed in red with worn edges.
 | `cover.png` | Top of the readme |
 | `social.png` | The picture GitHub shows for shared links |
 | `badges/` | The four small signs under the cover |
+| `cards/` | The four pictures of what Ferro does, in the readme |
+| `strip.png` | The band of dots between the parts of the readme |
+| `screens/` | The window of Ferro with example drives. `ferro.png` moves |
 
 Do not stretch it or give the letters different colours.
-Run `node make-brand.js` to rebuild everything except `logo-white.svg`. It uses Microsoft Edge to draw the pictures. `node make-cover.js` does the same for the covers and the badges. The drawing itself is in `cover.js` and `badges.js`. To change a number on a badge, change it in `make-cover.js` and run that again.
+Run `node make-brand.js` to rebuild everything except `logo-white.svg`. It uses Microsoft Edge to draw the pictures. `node make-cover.js` does the same for the covers, the badges, the cards and the strip. The drawing itself is in `cover.js`, `badges.js` and `cards.js`. To change a number on a badge, change it in `make-cover.js` and run that again.
 
-The covers and badges are the only place with this look: a red sky and a hard drive, shaded with square dots, and the logo in white squares.
+The covers, badges and cards are the only place with this look: a red sky and a hard drive, shaded with square dots, and the logo in white squares.
 
 ## The window
 

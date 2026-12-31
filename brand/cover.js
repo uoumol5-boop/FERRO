@@ -19,10 +19,11 @@ const flat = (d, y, h) => { const e = abs(y) - h; return min(max(d, e), 0) + hyp
 const box2 = (x, z, w, l, r) => { const a = abs(x) - w + r, b = abs(z) - l + r; return hypot(max(a, 0), max(b, 0)) + min(max(a, b), 0) - r; };
 const SPIN = [0, -0.46], PIVOT = [0.56, 0.78], TIP = [0.12, -0.02];
 const HOLES = [[-0.88, -1.33], [0.88, -1.33], [-0.88, 1.33], [0.88, 1.33], [-0.9, 0.36], [0.9, 0.36]];
-const CASE = 0, PLATTER = 1, METAL = 2, FLOOR = 3;
-let hit = CASE;
+const CASE = 0, PLATTER = 1, METAL = 2, FLOOR = 3, GLASS = 4;
+let hit = CASE, model;
+const scene = (x, y, z) => model(x, y, z);
 
-function scene(x, y, z) {
+function hardDrive(x, y, z) {
   const dx = x - SPIN[0], dz = z - SPIN[1], r = hypot(dx, dz);
   let shell = flat(box2(x, z, 1, 1.45, 0.12), y, 0.2) - 0.012;
   const room = min(r - 0.94, box2(x, z - 0.86, 0.84, 0.47, 0.1));
@@ -51,6 +52,7 @@ function scene(x, y, z) {
   add(flat(box2(x + 0.5, z - 0.98, 0.24, 0.2, 0.03), y - 0.03, 0.05) - 0.008, METAL);
   return best;
 }
+hardDrive.disc = { at: SPIN, inner: 0.28, outer: 0.88 };
 
 const unit = v => { const l = hypot(...v); return v.map(n => n / l); };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -87,13 +89,14 @@ function look(x, y, turn, light) {
   let open = 0;
   for (const s of [0.05, 0.12, 0.25]) open += clamp(scene(...p.map((v, i) => v + n[i] * s)) / s) / 3;
   const day = max(0, dot(n, light)), half = unit(light.map((v, i) => v - to[i]));
+  if (what === GLASS) return model.glass(p);
   if (what === PLATTER) {
-    const [dx, dz] = [p[0] - SPIN[0], p[2] - SPIN[1]], r = hypot(dx, dz);
+    const { at, inner, outer } = model.disc, [dx, dz] = [p[0] - at[0], p[2] - at[1]], r = hypot(dx, dz);
     if (n[1] < 0.5) return 0.35;
     // Fine grooves run around a platter, so it shines in two fans.
     const along = [-dz / r, 0, dx / r], fan = (h, sharp) => max(0, 1 - dot(along, h) ** 2) ** sharp;
     const second = unit([half[0] - 0.75, half[1], half[2] + 0.1]);
-    const edge = smooth(0.88, 0.855, r) * smooth(0.28, 0.31, r);
+    const edge = smooth(outer, outer - 0.025, r) * smooth(inner, inner + 0.03, r);
     const shine = fan(half, 11) * 0.92 + fan(second, 60) * 0.4;
     return clamp((0.13 + shine * (0.35 + 0.65 * sun)) * mix(0.55, 1, open) + (1 - edge) * 0.35 * sun + 0.05 * sin(r * 62));
   }
@@ -104,7 +107,8 @@ function look(x, y, turn, light) {
   return clamp((0.1 + 0.9 * day * sun) * base * near * mix(0.35, 1, open) + gleam * sun * 0.5);
 }
 
-function drive(put, { x: cx, y: cy, size, pose, sun }) {
+function drive(put, { model: shape = hardDrive, x: cx, y: cy, size, pose, sun }) {
+  model = shape;
   const turn = turner(...pose), light = unit(turn(unit(sun)));
   const reach = Math.ceil(size * 1.8 / CELL), [ox, oy] = [Math.round(cx / CELL), Math.round(cy / CELL)];
   for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
