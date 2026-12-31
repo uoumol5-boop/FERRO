@@ -23,7 +23,7 @@ Murtadha's "Ferro" wordmark, printed in red with worn edges.
 | `icon-256.png`, `ferro.ico` | Window and Windows icon |
 | `cover.png` | Top of the readme |
 | `social.png` | The picture GitHub shows for shared links |
-| `badges/` | The four small signs under the cover |
+| `badges/` | The small signs under the cover, and the download button |
 | `cards/` | The four pictures of what Ferro does, in the readme |
 | `strip.png` | The band of dots between the parts of the readme |
 | `screens/` | The window of Ferro with example drives. `ferro.png` moves |

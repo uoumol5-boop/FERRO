@@ -27,6 +27,7 @@ const badges = {
   'badges/slint.png': ['slint', 'Slint', '1.19'],
   'badges/windows.png': ['windows', 'Windows', '10 | 11'],
   'badges/license.png': ['scales', 'License', 'MIT'],
+  'badges/download.png': ['down', 'Download', 'Ferro.exe'],
 };
 
 const cards = ['image', 'clone', 'backup', 'usb'];

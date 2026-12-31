@@ -16,6 +16,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/uoumol5-boop/FERRO/releases/latest/download/Ferro.exe"><img src="brand/badges/download.png" height="48" alt="Download Ferro.exe"></a>
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> &nbsp;·&nbsp;
   <a href="#images">Images</a> &nbsp;·&nbsp;
   <a href="#clone">Clone</a> &nbsp;·&nbsp;
   <a href="#backup">Backup</a> &nbsp;·&nbsp;
@@ -32,9 +37,6 @@
   <br>
   <sub>Writing an image, much faster than in real life. The drives in all pictures are examples.</sub>
 </p>
-
-> [!WARNING]
-> **Ferro 1.2.0 is not tested yet.** Try it first with drives that have nothing important on them.
 
 <p align="center"><img src="brand/strip.png" alt=""></p>
 
@@ -69,7 +71,7 @@
 
 ## Nothing is erased by surprise
 
-<img align="right" width="400" src="brand/screens/ask.png" alt="Ferro asks: erase the new drive? It names the drive and what is on it.">
+<img align="right" width="340" src="brand/screens/ask.png" alt="Ferro asks: erase the new drive? It names the drive and what is on it.">
 
 - **It asks first.** Ferro names the drive before it erases anything
 - **Not the drive you run from.** The drive this PC needs to run is never erased
@@ -189,9 +191,15 @@ Switch between them at any time under **theme**.
 
 <p align="center"><img src="brand/strip.png" alt=""></p>
 
+## Download
+
+**[Ferro.exe](https://github.com/uoumol5-boop/FERRO/releases/latest/download/Ferro.exe)** for Windows 10 and 11. Open it, there is nothing to install. All versions are on the [release page](https://github.com/uoumol5-boop/FERRO/releases).
+
+Windows may say that it does not know this app, because the file is not signed. **More info** shows a button to run it anyway.
+
 ## Build
 
-There is no finished download yet. You need Windows, [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer and the C++ build tools of Visual Studio.
+To build it yourself you need Windows, [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer and the C++ build tools of Visual Studio.
 
 ```
 git clone https://github.com/uoumol5-boop/FERRO.git
@@ -225,6 +233,7 @@ ferro-cli flash ubuntu.iso --drive 2
 | `crates/cloner` | Clones, backs up and restores drives, makes Windows start from them, makes the Ferro USB |
 | `crates/app` | The window and the administrator helper |
 | `crates/cli` | The command line |
+| `tools` | Collects the licences for a release |
 | `brand` | Logo, icon, colours and the pictures on this page |
 
 </details>
@@ -242,4 +251,4 @@ Ferro notes what it did in `%LOCALAPPDATA%\Ferro\log.txt`, and on a Ferro USB in
 
 [MIT](LICENSE), © 2026 Murtadha H.
 
-Two parts keep their own licences: [Slint](https://slint.dev), which draws the window, and the font Cascadia Mono by Microsoft ([licence](crates/app/ui/fonts/LICENSE.txt)). When you share the app, keep `LICENSE.txt` and `FONT-LICENCE.txt` with it.
+Two parts keep their own licences: [Slint](https://slint.dev), which draws the window, and the font Cascadia Mono by Microsoft ([licence](crates/app/ui/fonts/LICENSE.txt)). The licences of the libraries inside are in `THIRD-PARTY.txt` on the release page. When you share the app, keep all three licence files with it.

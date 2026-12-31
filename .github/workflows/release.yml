@@ -1,0 +1,42 @@
+# Builds Ferro and puts it on the release page. Starts when a version tag such as v1.2.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The tag and the app have the same version
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "The tag is $env:GITHUB_REF_NAME, the app is $version" }
+
+      - name: Build
+        run: |
+          rustup toolchain install 1.100 --profile minimal
+          if ($LASTEXITCODE) { exit 1 }
+          cargo +1.100 build --release --locked
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Collect the files
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/Ferro.exe, target/release/ferro-cli.exe out
+          Copy-Item LICENSE out/LICENSE.txt
+          Copy-Item crates/app/ui/fonts/LICENSE.txt out/FONT-LICENCE.txt
+          node tools/licences.js out/THIRD-PARTY.txt
+          if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash out/*.exe | Format-List Path, Hash
+
+      - name: Publish
+        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem out).FullName --title "Ferro $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file .github/release.md
+        env:
+          GH_TOKEN: ${{ github.token }}
