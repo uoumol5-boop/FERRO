@@ -15,9 +15,7 @@
   One small window and three steps: what, where, finish.
 </p>
 
-<p align="center">
-  <a href="https://github.com/uoumol5-boop/FERRO/releases/latest/download/Ferro.exe"><img src="brand/badges/download.png" height="48" alt="Download Ferro.exe"></a>
-</p>
+
 
 <p align="center">
   <a href="#download">Download</a> &nbsp;·&nbsp;
