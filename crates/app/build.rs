@@ -12,7 +12,7 @@ fn main() {
         .set_icon("../../brand/ferro.ico")
         .set("ProductName", "Ferro")
         .set("FileDescription", "Ferro")
-        .set("LegalCopyright", "© 2026 Murtadha H.")
+        .set("LegalCopyright", "© 2027 Murtadha H.")
         .set("OriginalFilename", "Ferro.exe");
     resource.compile().expect("the icon should be added");
 }

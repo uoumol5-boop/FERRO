@@ -37,6 +37,16 @@ jobs:
           Get-FileHash out/*.exe | Format-List Path, Hash
 
       - name: Publish
-        run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem out).FullName --title "Ferro $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file .github/release.md
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $files = (Get-ChildItem out).FullName
+          # A version that is already there gets the new files.
+          if ((gh release list --json tagName --jq '.[].tagName') -contains $tag) {
+            gh release upload $tag $files --clobber
+            if ($LASTEXITCODE) { exit 1 }
+            gh release edit $tag --notes-file .github/release.md
+          } else {
+            gh release create $tag $files --title "Ferro $($tag.TrimStart('v'))" --notes-file .github/release.md
+          }
         env:
           GH_TOKEN: ${{ github.token }}

@@ -249,6 +249,6 @@ Ferro notes what it did in `%LOCALAPPDATA%\Ferro\log.txt`, and on a Ferro USB in
 
 ## Licence
 
-[MIT](LICENSE), © 2026 Murtadha H.
+[MIT](LICENSE), © 2027 Murtadha H.
 
 Two parts keep their own licences: [Slint](https://slint.dev), which draws the window, and the font Cascadia Mono by Microsoft ([licence](crates/app/ui/fonts/LICENSE.txt)). The licences of the libraries inside are in `THIRD-PARTY.txt` on the release page. When you share the app, keep all three licence files with it.
